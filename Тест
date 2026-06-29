@@ -1,0 +1,111 @@
+-- Фриз игроков Roblox by Avraxx
+-- Использование: Вставь в executor и выполни
+
+local Players = game:GetService("Players")
+local LocalPlayer = Players.LocalPlayer
+
+-- Настройки
+local FreezeRadius = 500 -- Радиус фриза в studs
+local FreezeDuration = 0 -- 0 = бесконечно, иначе секунды
+local FreezeAll = true -- true = фризить всех, false = только выбранных
+
+local frozenPlayers = {}
+
+local function freezePlayer(plr)
+    if plr == LocalPlayer or frozenPlayers[plr] then return end
+    local char = plr.Character
+    if not char then return end
+    
+    local root = char:FindFirstChild("HumanoidRootPart")
+    local hum = char:FindFirstChild("Humanoid")
+    if not root or not hum then return end
+    
+    -- Отключаем управление
+    hum.PlatformStand = true
+    hum.WalkSpeed = 0
+    hum.JumpPower = 0
+    
+    -- Жёсткий фриз через BodyVelocity
+    local bv = Instance.new("BodyVelocity")
+    bv.Name = "AvraxxFreeze"
+    bv.MaxForce = Vector3.new(1e5, 1e5, 1e5)
+    bv.Velocity = Vector3.new(0, 0, 0)
+    bv.Parent = root
+    
+    local bav = Instance.new("BodyAngularVelocity")
+    bav.Name = "AvraxxFreeze"
+    bav.MaxTorque = Vector3.new(1e5, 1e5, 1e5)
+    bav.AngularVelocity = Vector3.new(0, 0, 0)
+    bav.Parent = root
+    
+    -- Дополнительная фиксация
+    root.Anchored = true
+    
+    frozenPlayers[plr] = {bv = bv, bav = bav}
+    print("Игрок " .. plr.Name .. " заморожен")
+end
+
+local function unfreezePlayer(plr)
+    if not frozenPlayers[plr] then return end
+    local char = plr.Character
+    if char then
+        local root = char:FindFirstChild("HumanoidRootPart")
+        if root then
+            root.Anchored = false
+            for _, v in pairs(root:GetChildren()) do
+                if v.Name == "AvraxxFreeze" then v:Destroy() end
+            end
+        end
+        local hum = char:FindFirstChild("Humanoid")
+        if hum then
+            hum.PlatformStand = false
+            hum.WalkSpeed = 16
+            hum.JumpPower = 50
+        end
+    end
+    frozenPlayers[plr] = nil
+    print("Игрок " .. plr.Name .. " разморожен")
+end
+
+-- Основной цикл
+spawn(function()
+    while true do
+        if FreezeAll then
+            for _, plr in pairs(Players:GetPlayers()) do
+                if plr \~= LocalPlayer then
+                    local char = plr.Character
+                    if char and char:FindFirstChild("HumanoidRootPart") then
+                        local dist = (char.HumanoidRootPart.Position - LocalPlayer.Character.HumanoidRootPart.Position).Magnitude
+                        if dist <= FreezeRadius then
+                            freezePlayer(plr)
+                        else
+                            unfreezePlayer(plr)
+                        end
+                    end
+                end
+            end
+        end
+        wait(0.1)
+    end
+end)
+
+-- Команды в чат для управления
+LocalPlayer.Chatted:Connect(function(msg)
+    msg = msg:lower()
+    if msg == "/freeze" then
+        FreezeAll = true
+        print("Фриз всех активирован")
+    elseif msg == "/unfreeze" then
+        FreezeAll = false
+        for plr, _ in pairs(frozenPlayers) do
+            unfreezePlayer(plr)
+        end
+        print("Все разморожены")
+    elseif msg:sub(1, 8) == "/freeze " then
+        local targetName = msg:sub(9)
+        local target = Players:FindFirstChild(targetName)
+        if target then freezePlayer(target) end
+    end
+end)
+
+print("Скрипт фриза игроков загружен. Команды: /freeze, /unfreeze")
